@@ -114,6 +114,29 @@ export const createUserProfileDb = async (uid, profileData) => {
   }
 };
 
+export const updateUserProfileDb = async (uid, updates) => {
+  if (isMockSupabase) {
+    const users = JSON.parse(localStorage.getItem('mock_users') || '[]');
+    const index = users.findIndex(u => u.uid === uid);
+    if (index !== -1) {
+      users[index] = { ...users[index], ...updates };
+      localStorage.setItem('mock_users', JSON.stringify(users));
+      return users[index];
+    }
+    throw new Error('User not found.');
+  } else {
+    const snakeUpdates = toSnake(updates);
+    const { data, error } = await supabase
+      .from('users')
+      .update(snakeUpdates)
+      .eq('uid', uid)
+      .select()
+      .single();
+    if (error) throw error;
+    return toCamel(data);
+  }
+};
+
 // ---------------- PRODUCTS CRUD ----------------
 export const getProductsDb = async () => {
   if (isMockSupabase) {

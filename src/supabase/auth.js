@@ -113,38 +113,42 @@ export const loginUser = async (email, password) => {
   }
 };
 
-export const sendPhoneOtp = async (phone) => {
+export const sendEmailOtp = async (email) => {
   if (isMockSupabase) {
     await new Promise((resolve) => setTimeout(resolve, 800));
     return { success: true, message: 'Mock OTP sent' };
   } else {
-    const formattedPhone = phone.startsWith('+') ? phone : `+91${phone}`;
-    const { data, error } = await supabase.auth.signInWithOtp({
-      phone: formattedPhone
-    });
-    if (error) throw error;
-    return { success: true, data };
+    try {
+      const { data, error } = await supabase.auth.signInWithOtp({
+        email: email
+      });
+      if (error) throw error;
+      return { success: true, data };
+    } catch (err) {
+      console.error('Email OTP Send Error:', err);
+      throw err;
+    }
   }
 };
 
-export const verifyPhoneOtp = async (phone, otp) => {
+export const verifyEmailOtp = async (email, otp) => {
   if (isMockSupabase) {
     await new Promise(resolve => setTimeout(resolve, 800));
     const users = getMockUsers();
     
     // Look for matching user profile or create one
-    let user = users.find(u => u.phone === phone);
+    let user = users.find(u => u.email === email);
     if (!user) {
-      if (phone === '9876543210') {
+      if (email === 'admin@wfoods.com') {
         user = { uid: 'mock_admin', email: 'admin@wfoods.com', fullName: 'System Admin', phone: '9876543210', role: 'admin' };
-      } else if (phone === '9876543211') {
+      } else if (email === 'rider@wfoods.com') {
         user = { uid: 'mock_rider', email: 'rider@wfoods.com', fullName: 'Super Rider', phone: '9876543211', role: 'rider' };
       } else {
         user = {
           uid: 'u_' + Math.random().toString(36).substr(2, 9),
-          email: `${phone}@captainbro.com`,
-          fullName: 'Customer ' + phone.slice(-4),
-          phone,
+          email,
+          fullName: 'Customer',
+          phone: '',
           role: 'customer',
           createdAt: new Date().toISOString()
         };
@@ -157,41 +161,45 @@ export const verifyPhoneOtp = async (phone, otp) => {
     window.dispatchEvent(new Event('storage'));
     return user;
   } else {
-    const formattedPhone = phone.startsWith('+') ? phone : `+91${phone}`;
-    const { data, error } = await supabase.auth.verifyOtp({
-      phone: formattedPhone,
-      token: otp,
-      type: 'sms'
-    });
-    if (error) throw error;
-    if (!data.user) throw new Error('Verification failed.');
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email,
+        token: otp,
+        type: 'email'
+      });
+      if (error) throw error;
+      if (!data.user) throw new Error('Verification failed.');
 
-    // Fetch or create user profile
-    const { data: profile, error: profileError } = await supabase
-      .from('users')
-      .select('*')
-      .eq('uid', data.user.id)
-      .single();
-
-    if (profileError || !profile) {
-      const newProfile = {
-        uid: data.user.id,
-        email: data.user.email || `${phone}@captainbro.com`,
-        full_name: 'Customer ' + phone.slice(-4),
-        phone,
-        role: 'customer',
-        created_at: new Date().toISOString()
-      };
-      
-      const { error: insertError } = await supabase
+      // Fetch or create user profile
+      const { data: profile, error: profileError } = await supabase
         .from('users')
-        .insert([newProfile]);
-        
-      if (insertError) console.error('Error inserting user profile:', insertError);
-      return convertKeysToCamel(newProfile);
-    }
+        .select('*')
+        .eq('uid', data.user.id)
+        .single();
 
-    return convertKeysToCamel(profile);
+      if (profileError || !profile) {
+        const newProfile = {
+          uid: data.user.id,
+          email: data.user.email,
+          full_name: 'Customer',
+          phone: null,
+          role: 'customer',
+          created_at: new Date().toISOString()
+        };
+        
+        const { error: insertError } = await supabase
+          .from('users')
+          .insert([newProfile]);
+          
+        if (insertError) console.error('Error inserting user profile:', insertError);
+        return convertKeysToCamel(newProfile);
+      }
+
+      return convertKeysToCamel(profile);
+    } catch (err) {
+      console.error('Email OTP Verify failed:', err);
+      throw err;
+    }
   }
 };
 

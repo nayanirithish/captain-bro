@@ -9,7 +9,13 @@ function Splash() {
 
   const handleNavigation = () => {
     if (currentUser) {
-      navigate("/home");
+      if (currentUser.role === 'admin') {
+        navigate("/admin");
+      } else if (currentUser.role === 'rider') {
+        navigate("/rider");
+      } else {
+        navigate("/home");
+      }
     } else {
       navigate("/login");
     }
@@ -28,14 +34,13 @@ function Splash() {
       onClick={handleNavigation}
     >
       {/* 
-        Single image container. By setting the image height to 108% and shifting it up by top-[-4%],
-        the status bar (9:41) and the home indicator line are cropped out of the viewport.
-        Using object-cover ensures it covers 100% of the screen with no borders on mobile and tablet.
+        Single image container using object-contain so the entire image (including the Oryol logo at the bottom)
+        is visible without being cropped. The background color seamlessly blends with the image.
       */}
       <img
         src={splashImg}
         alt="Captain Bro Splash Screen"
-        className="absolute w-full h-[108%] top-[-4%] left-0 object-cover z-10"
+        className="absolute w-full h-full inset-0 object-contain z-10"
       />
 
       {/* Loading progress bar overlay at the bottom */}

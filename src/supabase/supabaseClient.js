@@ -1,21 +1,21 @@
 import { createClient } from '@supabase/supabase-js';
 
-const rawUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const rawKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// Determine if we should run in Mock mode
-export const isMockSupabase = 
-  !rawUrl || 
-  !rawKey || 
-  rawUrl.includes('your_supabase_project_url') || 
-  rawKey.includes('your_supabase_anon_key');
-
-const supabaseUrl = isMockSupabase ? 'https://placeholder-project.supabase.co' : rawUrl;
-const supabaseAnonKey = isMockSupabase ? 'placeholder-key' : rawKey;
-
-if (isMockSupabase) {
-  console.log('Running in Mock Supabase Mode (local storage fallback)');
+if (!supabaseUrl || !supabaseAnonKey || supabaseUrl.includes('your_supabase_project_url')) {
+  console.error(
+    "🚨 CRITICAL ERROR: Supabase environment variables are missing or invalid.",
+    "Please check your .env file and ensure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set correctly."
+  );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// We completely remove the mock fallback so the application fails fast if it cannot connect to the live DB.
+export const isMockSupabase = false;
+
+export const supabase = createClient(
+  supabaseUrl || 'https://placeholder.supabase.co', 
+  supabaseAnonKey || 'placeholder-key'
+);
+
 export default supabase;

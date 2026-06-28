@@ -29,30 +29,33 @@ export const LocationPopup = ({ isOpen, onClose }) => {
     setDetectError('');
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (position) => {
-          // Success - simulating reverse geocoding to a nice Warangal address
-          const mockAddresses = [
-            "H.No 12-4-23, Subedari, Hanamkonda, Warangal, 506001",
-            "Plot 55, Hunter Road, Naimnagar, Hanamkonda, Warangal, 506002",
-            "Flat 202, Sri Sai Residency, Kazipet, Warangal, 506003",
-            "H.No 1-8-344, Naimnagar, Hanamkonda, Warangal, 506001"
-          ];
-          const randomAddress = mockAddresses[Math.floor(Math.random() * mockAddresses.length)];
-          setAddressLine(randomAddress);
-          setLandmark("Detected via GPS");
-          setDetecting(false);
+        async (position) => {
+          try {
+            const { latitude, longitude } = position.coords;
+            // Real reverse geocoding using free OpenStreetMap Nominatim API
+            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+            const data = await response.json();
+            
+            if (data && data.display_name) {
+              setAddressLine(data.display_name);
+              setLandmark("Detected via GPS");
+              setDetectError("");
+            } else {
+              setDetectError("Could not determine address from GPS.");
+            }
+          } catch (err) {
+            console.error("Geocoding error:", err);
+            setDetectError("Error connecting to location service.");
+          } finally {
+            setDetecting(false);
+          }
         },
         (error) => {
           console.error(error);
-          setDetectError("Could not access GPS. Please type address manually.");
-          // Fallback to a default detected address anyway to make it robust
-          setTimeout(() => {
-            setAddressLine("Subedari, Hanamkonda, Warangal, 506001");
-            setDetectError("");
-            setDetecting(false);
-          }, 800);
+          setDetectError("GPS permission denied or unavailable. Please type address manually.");
+          setDetecting(false);
         },
-        { timeout: 5000 }
+        { timeout: 10000 }
       );
     } else {
       setDetectError("Geolocation not supported by this browser.");

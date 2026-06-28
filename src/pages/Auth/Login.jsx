@@ -1,55 +1,99 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
-import { validateEmail } from '../../utils/validation';
 import { isMockSupabase } from '../../supabase/supabaseClient';
 
 export const Login = () => {
   const navigate = useNavigate();
-  const { login, loginPhone, sendPhoneOtp, error: authError } = useAuth();
+  const { 
+    currentUser,
+    loginWithPhone, 
+    verifyOtp, 
+    setupRecaptcha, 
+    completeProfile,
+    login, // For demo/password fallback
+    error: authError 
+  } = useAuth();
   
   const [activeTab, setActiveTab] = useState('otp'); // 'otp' or 'email'
   
-  // Email state
+  // Phone OTP state
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [confirmationResult, setConfirmationResult] = useState(null);
+  const [phoneError, setPhoneError] = useState('');
+  const [otpError, setOtpError] = useState('');
+  
+  // Complete Profile State (for new users)
+  const [fullName, setFullName] = useState('');
+  const [role, setRole] = useState('customer');
+
+  // Email Password state (fallback)
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
-  
-  // OTP state
-  const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [phoneError, setPhoneError] = useState('');
-  const [otpError, setOtpError] = useState('');
-  const [otpCodeMsg, setOtpCodeMsg] = useState('');
 
   const [localError, setLocalError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
+
+  useEffect(() => {
+    // If the user becomes fully authenticated (not new), redirect them
+    if (currentUser && !currentUser.isNew) {
+      if (currentUser.role === 'admin') navigate('/admin');
+      else if (currentUser.role === 'rider') navigate('/rider');
+      else {
+        localStorage.setItem('just_logged_in', 'true');
+        navigate('/home');
+      }
+    }
+  }, [currentUser, navigate]);
+
+  useEffect(() => {
+    // Setup reCAPTCHA when the component mounts
+    if (activeTab === 'otp') {
+      try {
+        setupRecaptcha('recaptcha-container');
+      } catch (err) {
+        console.error("Recaptcha setup error:", err);
+      }
+    }
+  }, [activeTab, setupRecaptcha]);
 
   const handleSendOtp = async (e) => {
     e.preventDefault();
     setPhoneError('');
     setLocalError('');
-    setOtpCodeMsg('');
+    setSuccessMsg('');
 
-    if (!phone || phone.length < 10) {
+    // Ensure it's a 10 digit Indian number
+    const cleanedPhone = phone.replace(/\D/g, '');
+    if (cleanedPhone.length !== 10) {
       setPhoneError('Please enter a valid 10-digit mobile number.');
       return;
     }
 
+    const formattedPhone = '+91' + cleanedPhone;
+
     setSubmitting(true);
     try {
-      await sendPhoneOtp(phone);
-      setOtpSent(true);
+      const result = await loginWithPhone(formattedPhone, window.recaptchaVerifier);
+      setConfirmationResult(result);
       if (isMockSupabase) {
-        setOtpCodeMsg('Mock OTP sent successfully! Use demo code: 123456');
+        setSuccessMsg('Mock OTP sent! Use code: 123456');
       } else {
-        setOtpCodeMsg('OTP sent successfully to your mobile number!');
+        setSuccessMsg(`OTP sent successfully to ${formattedPhone}`);
       }
     } catch (err) {
       setLocalError(err.message || 'Failed to send OTP.');
+      // Reset reCAPTCHA so they can try again
+      if (window.recaptchaVerifier) {
+        window.recaptchaVerifier.render().then(widgetId => {
+          window.grecaptcha.reset(widgetId);
+        });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -60,29 +104,37 @@ export const Login = () => {
     setOtpError('');
     setLocalError('');
 
-    if (isMockSupabase && (!otp || otp !== '123456')) {
+    if (isMockSupabase && otp !== '123456') {
       setOtpError('Invalid OTP. Please enter 123456.');
       return;
     }
 
-    if (!isMockSupabase && (!otp || otp.length < 6)) {
+    if (!isMockSupabase && otp.length < 6) {
       setOtpError('Please enter a valid 6-digit OTP.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const user = await loginPhone(phone, otp);
-      if (user.role === 'admin') {
-        navigate('/admin');
-      } else if (user.role === 'rider') {
-        navigate('/rider');
-      } else {
-        localStorage.setItem('just_logged_in', 'true');
-        navigate('/home');
-      }
+      await verifyOtp(confirmationResult, otp);
+      // Upon success, the AuthContext listener updates currentUser.
+      // If it's a new user, currentUser.isNew will be true and the UI will switch.
     } catch (err) {
-      setLocalError(err.message || 'Failed to sign in.');
+      setLocalError(err.message || 'Invalid Verification Code.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCompleteProfile = async (e) => {
+    e.preventDefault();
+    setLocalError('');
+    setSubmitting(true);
+    try {
+      await completeProfile(fullName, role);
+      // Context will update and the top useEffect will redirect
+    } catch (err) {
+      setLocalError(err.message || 'Failed to complete profile.');
     } finally {
       setSubmitting(false);
     }
@@ -92,24 +144,10 @@ export const Login = () => {
     e.preventDefault();
     setEmailError('');
     setLocalError('');
-
-    if (!validateEmail(email)) {
-      setEmailError('Please enter a valid email address.');
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const user = await login(email, password);
-      // Route based on role
-      if (user.role === 'admin') {
-        navigate('/admin');
-      } else if (user.role === 'rider') {
-        navigate('/rider');
-      } else {
-        localStorage.setItem('just_logged_in', 'true');
-        navigate('/home');
-      }
+      await login(email, password);
+      // Context will update and redirect
     } catch (err) {
       setLocalError(err.message || 'Failed to sign in.');
     } finally {
@@ -123,15 +161,7 @@ export const Login = () => {
     setSubmitting(true);
     setLocalError('');
     try {
-      const user = await login(demoEmail, demoPassword);
-      if (user.role === 'admin') {
-        navigate('/admin');
-      } else if (user.role === 'rider') {
-        navigate('/rider');
-      } else {
-        localStorage.setItem('just_logged_in', 'true');
-        navigate('/home');
-      }
+      await login(demoEmail, demoPassword);
     } catch (err) {
       setLocalError(err.message);
     } finally {
@@ -139,6 +169,58 @@ export const Login = () => {
     }
   };
 
+  // ---------------- RENDER COMPLETE PROFILE FORM ----------------
+  if (currentUser && currentUser.isNew) {
+    return (
+      <div className="flex-1 bg-neutral-light px-6 py-10 flex flex-col justify-center gap-6">
+        <div className="text-center">
+          <span className="text-3xl">🎉</span>
+          <h2 className="text-2xl font-extrabold text-neutral-dark mt-2">Almost Done!</h2>
+          <p className="text-xs font-semibold text-neutral-dark opacity-60 mt-1">
+            Let's complete your profile
+          </p>
+        </div>
+        <form onSubmit={handleCompleteProfile} className="bg-white p-5 rounded-lg border border-neutral-border flex flex-col gap-4 shadow-sm">
+          {localError && (
+            <div className="p-3.5 rounded-md bg-red-50 border border-primary/20 text-xs font-semibold text-primary text-center">
+              {localError}
+            </div>
+          )}
+          <div className="flex flex-col gap-1.5 text-left">
+            <label className="text-[10px] font-bold text-neutral-dark opacity-50 uppercase tracking-wider">Mobile Number</label>
+            <div className="px-3.5 py-3 border border-neutral-border rounded-lg bg-neutral-light/40 text-xs font-bold text-neutral-dark/50">
+              {currentUser.phoneNumber}
+            </div>
+          </div>
+          <Input
+            label="Full Name"
+            type="text"
+            placeholder="e.g. Aravind Reddy"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            required={true}
+          />
+          <div className="flex flex-col gap-1.5 text-left">
+            <label className="text-[10px] font-bold text-neutral-dark opacity-50 uppercase tracking-wider">Register As</label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="px-3.5 py-3 border border-neutral-border rounded-lg outline-none text-xs font-semibold bg-white text-neutral-dark focus:border-primary focus:ring-1 focus:ring-primary/20 appearance-none cursor-pointer"
+            >
+              <option value="customer">Customer (Order Food)</option>
+              <option value="admin">Admin (Manage Orders)</option>
+              <option value="rider">Delivery Rider (Deliver Orders)</option>
+            </select>
+          </div>
+          <Button type="submit" loading={submitting} className="w-full mt-2">
+            Complete Registration
+          </Button>
+        </form>
+      </div>
+    );
+  }
+
+  // ---------------- RENDER NORMAL LOGIN ----------------
   return (
     <div className="flex-1 bg-neutral-light px-6 py-10 flex flex-col justify-center gap-6">
       {/* Title */}
@@ -180,41 +262,44 @@ export const Login = () => {
               : 'text-neutral-dark/65 hover:bg-neutral-light/80'
           }`}
         >
-          ✉️ Email Sign In
+          🔑 Password Login
         </button>
       </div>
 
       {/* Tab Content */}
       {activeTab === 'otp' ? (
-        <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} className="bg-white p-5 rounded-lg border border-neutral-border flex flex-col gap-4 shadow-sm">
+        <form onSubmit={confirmationResult ? handleVerifyOtp : handleSendOtp} className="bg-white p-5 rounded-lg border border-neutral-border flex flex-col gap-4 shadow-sm">
           {localError && (
             <div className="p-3.5 rounded-md bg-red-50 border border-primary/20 text-xs font-semibold text-primary text-center">
               {localError}
             </div>
           )}
 
-          {otpCodeMsg && (
+          {successMsg && (
             <div className="p-3 rounded-md bg-green-50 border border-green-600/20 text-[10px] font-bold text-green-700 text-center">
-              {otpCodeMsg}
+              {successMsg}
             </div>
           )}
 
-          {!otpSent ? (
+          {/* Hidden div for Recaptcha */}
+          <div id="recaptcha-container"></div>
+
+          {!confirmationResult ? (
             <div className="flex flex-col gap-1.5 text-left">
               <label className="text-[10px] font-bold text-neutral-dark opacity-50 uppercase tracking-wider">
                 Mobile Number
               </label>
-              <div className="flex border border-neutral-border rounded-lg overflow-hidden bg-neutral-light/40">
-                <span className="bg-neutral-light px-3.5 flex items-center justify-center text-xs font-bold text-neutral-dark/60 border-r border-neutral-border">
+              <div className="flex border border-neutral-border rounded-lg overflow-hidden bg-white focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+                <div className="px-3 py-3 bg-neutral-light/50 border-r border-neutral-border text-xs font-bold text-neutral-dark flex items-center justify-center">
                   +91
-                </span>
+                </div>
                 <input
                   type="tel"
-                  placeholder="Enter 10-digit number"
+                  placeholder="e.g. 9876543210"
                   maxLength="10"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
-                  className="flex-1 px-3.5 py-3 outline-none text-xs font-semibold bg-white text-neutral-dark"
+                  className="flex-1 px-3 py-3 outline-none text-xs font-semibold bg-transparent text-neutral-dark"
                   required
                 />
               </div>
@@ -231,33 +316,29 @@ export const Login = () => {
                 maxLength="6"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                className="px-3.5 py-3 border border-neutral-border rounded-lg outline-none text-xs font-semibold bg-white text-neutral-dark"
+                className="px-3.5 py-3 border border-neutral-border rounded-lg outline-none text-xs font-semibold bg-white text-neutral-dark focus:border-primary focus:ring-1 focus:ring-primary/20"
                 required
               />
               {otpError && <p className="text-[10px] text-primary font-bold mt-1">{otpError}</p>}
               <button
                 type="button"
                 onClick={() => {
-                  setOtpSent(false);
+                  setConfirmationResult(null);
                   setOtp('');
-                  setOtpCodeMsg('');
+                  setSuccessMsg('');
                 }}
                 className="text-[10px] font-bold text-primary hover:underline text-right mt-1.5 self-end"
               >
-                Change Mobile Number
+                Change Number
               </button>
             </div>
           )}
 
           <Button type="submit" loading={submitting} className="w-full mt-2">
-            {otpSent ? 'Verify & Login' : 'Send OTP'}
+            {confirmationResult ? 'Verify Code' : 'Send OTP'}
           </Button>
-
-          <p className="text-center text-xs text-neutral-dark opacity-75 mt-2">
-            Don't have an account?{' '}
-            <Link to="/register" className="font-bold text-primary hover:underline">
-              Sign Up
-            </Link>
+          <p className="text-[10px] font-semibold text-neutral-dark/40 text-center mt-1">
+            Free SMS powered by Firebase
           </p>
         </form>
       ) : (
@@ -287,22 +368,9 @@ export const Login = () => {
             required={true}
           />
 
-          <div className="text-right">
-            <Link to="/forgot-password" className="text-xs font-bold text-primary hover:underline">
-              Forgot Password?
-            </Link>
-          </div>
-
           <Button type="submit" loading={submitting} className="w-full mt-2">
             Sign In
           </Button>
-
-          <p className="text-center text-xs text-neutral-dark opacity-75 mt-2">
-            Don't have an account?{' '}
-            <Link to="/register" className="font-bold text-primary hover:underline">
-              Sign Up
-            </Link>
-          </p>
         </form>
       )}
 
@@ -332,6 +400,13 @@ export const Login = () => {
           </button>
         </div>
       </div>
+
+      <p className="text-center text-xs text-neutral-dark opacity-75 mt-1">
+        Don't have an account?{' '}
+        <Link to="/register" className="font-bold text-primary hover:underline">
+          Sign Up
+        </Link>
+      </p>
     </div>
   );
 };

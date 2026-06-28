@@ -8,6 +8,7 @@ import { FaPhone, FaMapMarkerAlt, FaCheckCircle, FaClipboardList, FaTruck } from
 import { updateOrderTrackingDb } from '../supabase/database';
 import DeliveryMap from '../components/common/DeliveryMap';
 
+
 const ROUTE_PATH = [
   { lat: 17.9689, lng: 79.5941 }, // Chowrasta Restaurant
   { lat: 17.9730, lng: 79.5910 },
@@ -58,6 +59,7 @@ export const OrderTracking = () => {
   // Synchronize start or completed states
   useEffect(() => {
     if (!order) return;
+
     if (order.status === 'dispatched') {
       setRiderCoords(ROUTE_PATH[0]);
       setRouteIndex(0);
@@ -67,9 +69,12 @@ export const OrderTracking = () => {
       setRouteIndex(ROUTE_PATH.length - 1);
       setArrived(true);
     } else if (order.status === 'picked_up' && routeIndex === 0) {
-      // If refreshed while delivering, start at beginning
       setRiderCoords(ROUTE_PATH[0]);
     }
+
+    return () => {
+      // Cleanup if needed
+    };
   }, [order?.status]);
 
   const getLiveLocation = () => {

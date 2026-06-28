@@ -133,6 +133,22 @@ INSERT INTO products (id, name, category, price, weight, description, image, in_
 ('p34', 'Double Ka Meetha', 'grocery', 80.00, '200g', 'Delectable bread pudding sweet soaked in cardamom syrup and garnished with dry fruits.', 'double-ka-meetha.png', TRUE, 4.9),
 ('p35', 'Thick Curd', 'grocery', 30.00, '500g', 'Thick, creamy and pasteurized fresh dairy curd.', 'thick-curd.png', TRUE, 4.8);
 
+-- Store Settings Table (Singleton)
+CREATE TABLE store_settings (
+    id INT PRIMARY KEY CHECK (id = 1),
+    store_name VARCHAR(255) DEFAULT 'Captain Bro',
+    store_lat DOUBLE PRECISION DEFAULT 17.9689,
+    store_lng DOUBLE PRECISION DEFAULT 79.5941,
+    store_address TEXT DEFAULT 'Chowrasta, Warangal',
+    min_order_value NUMERIC(10, 2) DEFAULT 150.00,
+    base_delivery_fee NUMERIC(10, 2) DEFAULT 30.00,
+    store_status VARCHAR(50) DEFAULT 'open',
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Seed default store settings
+INSERT INTO store_settings (id) VALUES (1);
+
 -- Enable Row Level Security (RLS) or add indexes
 CREATE INDEX idx_products_category ON products(category);
 CREATE INDEX idx_orders_user_id ON orders(user_id);

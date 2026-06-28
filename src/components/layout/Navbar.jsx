@@ -31,9 +31,9 @@ export const Navbar = () => {
           <FaHistory className="text-xl" />
           <span>Orders</span>
         </NavLink>
-        <NavLink to="/home" className="flex flex-col items-center gap-0.5 text-xs font-semibold text-neutral-dark opacity-60">
-          <FaUser className="text-xl text-neutral-dark" />
-          <span>Exit Admin</span>
+        <NavLink to="/admin/settings" className={({ isActive }) => `flex flex-col items-center gap-0.5 text-xs font-semibold ${isActive ? 'text-primary' : 'text-neutral-dark opacity-60'}`}>
+          <FaUser className="text-xl" />
+          <span>Settings</span>
         </NavLink>
       </div>
     );
@@ -50,9 +50,9 @@ export const Navbar = () => {
           <FaHistory className="text-xl" />
           <span>Deliveries</span>
         </NavLink>
-        <NavLink to="/home" className="flex flex-col items-center gap-0.5 text-xs font-semibold text-neutral-dark opacity-60">
-          <FaUser className="text-xl text-neutral-dark" />
-          <span>Customer App</span>
+        <NavLink to="/rider/profile" className={({ isActive }) => `flex flex-col items-center gap-0.5 text-xs font-semibold ${isActive ? 'text-primary' : 'text-neutral-dark opacity-60'}`}>
+          <FaUser className="text-xl" />
+          <span>Profile</span>
         </NavLink>
       </div>
     );

@@ -206,6 +206,9 @@ export const Dashboard = () => {
           <button onClick={() => navigate('/admin/riders')} className="p-3 bg-neutral-light border border-neutral-border rounded-xl active:scale-95 hover:bg-neutral-border/20">
             🛵 Riders List
           </button>
+          <button onClick={() => navigate('/admin/settings')} className="p-3 bg-neutral-light border border-neutral-border rounded-xl active:scale-95 hover:bg-neutral-border/20 col-span-2">
+            ⚙️ Store Settings
+          </button>
         </div>
       </div>
 
